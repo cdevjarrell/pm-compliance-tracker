@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pmtracker.database import connect
+from pmtracker.export import build_workbook
 from pmtracker.report import GOAL, format_percent, monthly_detail, round_percent, year_to_date, ytd_by_cell
 from pmtracker.settings import MONTH_NAMES, load_assets, load_scope
 
@@ -32,7 +33,15 @@ cells = load_assets()["cell"].unique()
 ytd = year_to_date(conn, year, today, scope)
 detail = monthly_detail(conn, year, today, scope)
 by_cell = ytd_by_cell(conn, year, today, scope, cells)
+report_file = build_workbook(conn, year, today, scope, cells)
 conn.close()
+
+st.sidebar.download_button(
+    "Download Excel report",
+    data=report_file,
+    file_name=f"PM_Report_{year}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+)
 
 def vs_goal(value):
     """Whole-percent gap to the goal, e.g. '+1%', using the rounded value that is shown."""

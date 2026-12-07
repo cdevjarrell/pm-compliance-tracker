@@ -16,6 +16,8 @@ from pmtracker.report import (
     weekly_summary,
     year_to_date,
     ytd_by_cell,
+    month_sheet,
+    month_weeks,
 )
 
 NOV_15 = date(2026, 11, 15)
@@ -191,3 +193,38 @@ def test_ytd_by_cell_totals_match_pooled_ytd(conn):
     table = ytd_by_cell(conn, 2026, today=NOV_15)
     ytd = year_to_date(conn, 2026, today=NOV_15)
     assert table["completed"].sum() / table["scheduled"].sum() == pytest.approx(ytd["pooled"])
+
+# ---------- Month View ----------
+
+def test_month_weeks_match_sunday_start_calendar():
+    assert month_weeks("2026-10") == [40, 41, 42, 43, 44] # October 4 to 10 is Week 41
+    assert month_weeks("2026-01") == [1, 2, 3, 4, 5]
+
+def test_month_sheet_counts_by_frequency_and_week(conn):
+    add_pms(conn, "2026-10", "4400.4", 4, 3, week=41)
+    add_pms(conn, "2026-10", "4400.4", 2, 2, week=42)
+    table, summary = month_sheet(conn, "2026-10")
+    rows = table.set_index(["Cell", "Metric"])
+    assert rows.loc[("4400.4", "Scheduled"), "Monthly"] == 6
+    assert rows.loc[("4400.4", "Completed"), "Week 41"] == 3
+    assert rows.loc[("4400.4", "% Complete"), "Week 41"] == 0.75
+    assert rows.loc[("4400.4", "Scheduled"), "Week Total"] == rows.loc[("4400.4", "Scheduled"), "Total PMs"]
+    assert table["Check"].isna().all()  # Weekly and frequency tools agree
+    assert summary == {"scheduled": 6, "completed": 5, "percent": 0.83}
+
+def test_month_sheet_lists_untracked_cells_but_leaves_them_out_of_total(conn):
+    add_pms(conn, "2026-10", "4400.4", 10, 10)
+    add_pms(conn, "2026-10", "2200.1", 10, 0)
+    scope = {("2026-10", "2200.1"): False}
+    table, summary = month_sheet(conn, "2026-10", scope, cells=["4400.1"])
+    assert "2200.1 (not tracked)" in set(table["Cell"])
+    assert "4400.1" in set(table["Cell"])  # Listed with zeros, like an unused cell on the sheet
+    assert summary["scheduled"] == 10
+    assert summary["percent"] == 1.0
+
+def test_month_sheet_check_flags_week_outside_the_month(conn):
+    add_pms(conn, "2026-10", "4400.4", 3, 3, week=41)
+    add_pms(conn, "2026-10", "4400.4", 1, 1, week=50)  # Bad week for October
+    table, _ = month_sheet(conn, "2026-10")
+    rows = table.set_index(["Cell", "Metric"])
+    assert rows.loc[("4400.4", "Scheduled"), "Check"] == -1
