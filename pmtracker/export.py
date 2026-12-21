@@ -15,10 +15,12 @@ from openpyxl.utils import get_column_letter
 
 from pmtracker.report import(
     GOAL,
+    STATUS_FILLS,
     month_results,
     month_sheet,
     monthly_detail,
     round_percent,
+    status_for,
     year_to_date,
     ytd_by_cell,
 )
@@ -30,6 +32,11 @@ BOLD = Font(bold=True)
 TITLE = Font(bold=True, size=14)
 HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
 GRAY = Font(color="808080")
+
+def color(cell, status):
+    """Fill a cell green, yellow, or red for its status. Other statuses stay plain."""
+    if status in STATUS_FILLS:
+        cell.fill = PatternFill("solid", fgColor=STATUS_FILLS[status])
 
 def sheet_name(month):
     """'2026-10' -> "Oct '26" the same as the workbook tabs."""
@@ -67,7 +74,7 @@ def write_dashboard(ws, conn, year, today, scope, cells):
         ws.cell(row=row, column=3, value=GOAL).number_format = PERCENT
     
     # Monthly Detail
-    ws["A9"] = "MONTHLEY DETAIL"
+    ws["A9"] = "MONTHLY DETAIL"
     ws["A9"].font = BOLD
     write_header(ws, 10, ["Month", "Scheduled", "Completed", "% Complete", "Goal", "vs Goal", "Status"])
     detail = monthly_detail(conn, year, today, scope)
@@ -79,7 +86,7 @@ def write_dashboard(ws, conn, year, today, scope, cells):
             ws.cell(row=i, column=4, value=r.percent).number_format = PERCENT
             ws.cell(row=i, column=6, value=r.vs_goal).number_format = SIGNED_PERCENT
         ws.cell(row=i, column=5, value=GOAL).number_format = PERCENT
-        ws.cell(row=i, column=7, value=r.status)
+        color(ws.cell(row=i, column=7, value=r.status), r.status)
     
     chart = LineChart()
     chart.title = "Monthly PM Completion Against Goal"
@@ -111,7 +118,9 @@ def write_dashboard(ws, conn, year, today, scope, cells):
         ws.cell(row=i, column=2, value=r.scheduled)
         ws.cell(row=i, column=3, value=r.completed)
         if r.percent == r.percent and r.percent is not None:
-            ws.cell(row=i, column=4, value=round_percent(r.percent)).number_format = PERCENT
+            cell = ws.cell(row=i, column=4, value=round_percent(r.percent))
+            cell.number_format = PERCENT
+            color(cell, status_for(r.percent))
         ws.cell(row=i, column=5, value=GOAL).number_format = PERCENT
         ws.cell(row=i, column=6, value=r.months_tracked)
     total_row = 27 + len(by_cell)
@@ -153,6 +162,8 @@ def write_month(ws, conn, month, today, scope, cells):
             cell = ws.cell(row=i, column=col, value=value)
             if metric == "% Complete":
                 cell.number_format = PERCENT
+                if not in_progress and not label.endswith("(not tracked)"):
+                    color(cell, status_for(value))
         if label == "TOTAL":
             for col in range(1, len(table.columns) + 1):
                 ws.cell(row=i, column=col).font = BOLD

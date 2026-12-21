@@ -45,3 +45,15 @@ def test_chart_points_at_the_dashboard_sheet(conn):
     ws = open_report(conn)["Dashboard"]
     chart = ws._charts[0]
     assert chart.series[0].val.numRef.f.startswith("'Dashboard'!")
+
+def test_finished_months_are_colored_and_the_current_month_is_not(conn):
+    add_pms(conn, "2026-09", "4400.4", 100, 60)  # red
+    add_pms(conn, "2026-10", "4400.4", 100, 80)  # yellow
+    add_pms(conn, "2026-11", "4400.4", 100, 60)  # in progress
+    wb = open_report(conn)
+    fills = {r[0].value: r[6].fill.fgColor.rgb[-6:] for r in wb["Dashboard"].iter_rows(min_row=11, max_row=22)}
+    assert (fills["Sep"], fills["Oct"]) == ("FFC7CE", "FFEB9C")
+    # Row 11 is % Complete for 4400.4, column I is Total PMs
+    assert wb["Oct '26"]["I11"].value == 0.80
+    assert wb["Oct '26"]["I11"].fill.fgColor.rgb[-6:] == "FFEB9C"
+    assert wb["Nov '26"]["I11"].fill.fill_type is None

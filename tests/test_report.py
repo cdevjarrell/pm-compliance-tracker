@@ -130,8 +130,8 @@ def test_status_uses_rounded_percent():
     assert status_for(0.9499) == "On target"  # shows as 95%
     assert status_for(0.945) == "On target"
     assert status_for(0.9449) == "Watch"  # shows as 94%
-    assert status_for(0.845) == "Watch"  # shows as 85%
-    assert status_for(0.8449) == "Below target"
+    assert status_for(0.745) == "Watch"  # shows as 75%
+    assert status_for(0.7449) == "Below target"
 
 
 # ---------- Dashboard ----------

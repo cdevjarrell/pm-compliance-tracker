@@ -11,11 +11,10 @@ import streamlit as st
 
 from pmtracker.database import connect
 from pmtracker.export import build_workbook
-from pmtracker.report import GOAL, format_percent, monthly_detail, round_percent, year_to_date, ytd_by_cell
+from pmtracker.report import GOAL, format_percent, monthly_detail, percent_css,round_percent, status_css, year_to_date, ytd_by_cell
 from pmtracker.settings import MONTH_NAMES, load_assets, load_scope
 
 DB_PATH = Path("pm_tracker.db")
-STATUS_COLORS = {"On target": "#1b7f3b", "Watch": "#b26a00", "Below target": "#b3261e"}
 
 st.set_page_config(page_title="Dashboard", layout="wide")
 st.title("Dashboard")
@@ -69,7 +68,7 @@ else:
 st.subheader("Monthly Detail")
 table = as_text(detail, "percent", "goal", "vs_goal", signed=("vs_goal",))
 table["month"] = [MONTH_NAMES[int(m[5:]) -1] for m in table ["month"]]
-styled = table.style.map(lambda s: f"color: {STATUS_COLORS.get(s, 'gray')}; font-weight:  600", subset=["status"])
+styled = table.style.map(status_css, subset=["status"])
 st.dataframe(
     styled,
     hide_index=True,
@@ -84,7 +83,7 @@ st.dataframe(
         "vs_goal": "vs Goal",
     },
 )
-st.caption("Watch means within 10 points under the goal. The current month shows In progress until the date ends.")
+st.caption("Green is 95% and up, yellow is 75% to 94%, red is below 75%. The current month shows In progress until it ends.")
 
 # ---------- Chart ----------
 st.subheader("Monthly PM completion against goal")
@@ -113,13 +112,14 @@ else:
 
 # ---------- By cell ----------
 st.subheader("Year to date by cell")
+cell_colors = [percent_css(p) for p in by_cell["percent"]]
 st.dataframe(
-    as_text(by_cell, "percent"),
+    as_text(by_cell, "percent").style.apply(lambda _: cell_colors, subset=["percent"]),
     hide_index=True,
     width="stretch",
     column_config={
         "cell": "Cell",
-        "scheduled": "Completed",
+        "scheduled": "Scheduled",
         "completed": "Completed",
         "months_tracked": "Months tracked",
         "percent": "% Complete",

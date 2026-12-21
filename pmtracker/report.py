@@ -131,7 +131,8 @@ def quarter_to_date(conn, year, quarter, today=None, scope=None):
     months = [f"{year}-{m:02d}" for m in range(first, first + 3)]
     return period_compliance(month_results(conn, year, scope), finished_months(months, today))
 
-WATCH_BAND = 0.10 # within 10 points under the goal is "Watch", the same band the workbook uses
+WATCH_BAND = 0.20 # 75% to 94% is "Watch". The workbook uses 10 points, so it calls 75% to 84% "Below target".
+STATUS_FILLS = {"On target": "C6EFCE", "Watch": "FFEB9C", "Below target": "FFC7CE"} # green, yellow, red
 
 def status_for(percent, goal=GOAL):
     """Dashboard status for one finished month, judged on the whole-percent value shown."""
@@ -141,6 +142,15 @@ def status_for(percent, goal=GOAL):
     if percent >= round_percent(goal - WATCH_BAND):
         return "Watch"
     return "Below target"
+
+def status_css(status):
+    """Background color for a status in the browser app. Blank for "In progress" and "No data"."""
+    fill = STATUS_FILLS.get(status)
+    return f"background-color: #{fill}; color: black" if fill else ""
+
+def percent_css(percent):
+    """Same colors for a percentage. Blank for a missing value."""
+    return "" if percent is None or pd.isna(percent) else status_css(status_for(percent))
 
 def monthly_detail(conn, year, today=None, scope=None):
     """One row per month (Jan to Dec) for the dashboard table and chart.

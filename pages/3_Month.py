@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from pmtracker.database import connect
-from pmtracker.report import GOAL, format_percent, month_results, month_sheet, round_percent
+from pmtracker.report import GOAL, format_percent, month_results, month_sheet, percent_css, round_percent
 from pmtracker.settings import MONTH_NAMES, load_assets, load_scope
 
 DB_Path = Path("pm_tracker.db")
@@ -67,15 +67,17 @@ for col in shown.columns[2:]:
 shown.loc[shown["Metric"] != "Scheduled", "Cell"] = ""  # Name each cell once, like the sheet
 
 def row_style(row):
-    label = table.loc[row.name, "Cell"]
-    if label == "TOTAL":
-        return ["font-weight: 700"] * len(row)
-    if label.endswith("(not tracked)"):
-        return ["color: gray"] * len(row)
-    return [""] * len(row)
+    source = table.loc[row.name]
+    if source["Cell"].endswith("(not tracked)"):
+        return  ["color: gray"] * len(row)
+    styles = ["font-weight: 700; " if source["Cell"] == "TOTAL" else ""] * len(row)
+    if source["Metric"] == "% Complete" and not in_progress:
+        styles[2:] = [css + percent_css(value) for css, value in zip(styles[2:], source.iloc[2:])]
+    return styles
 
 st.dataframe(shown.style.apply(row_style, axis=1), hide_index=True, width="stretch", height=640)
 st.caption(
     "Gray cells are turned off for this month in Settings and are left out of TOTAL. "
+    "Colors: green 95% and up, yellow 75% to 94%, red below 75%. Finished months only. "
     "Check shows Week Total minus Total PMs and is blank when they agree."
 )
