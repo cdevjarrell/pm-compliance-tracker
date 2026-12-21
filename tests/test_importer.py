@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from pmtracker.database import connect, save_work_orders
-from pmtracker.importer import prepare
+from pmtracker.importer import FINISH_COLUMN, prepare
 from pmtracker.report import monthly_summary
 
 ASSETS = {"TP444": "4400.4", "DC221": "2200.1"}
@@ -68,3 +68,25 @@ def test_summary_counts_and_overall(tmp_path):
     assert overall == pytest.approx(0.75)
     assert table.loc[("2200.1", "Scheduled"), "Total"] == 2
     assert table.loc[("2200.1", "Completed"), "Total"] == 1
+
+def finish_row(finish):
+    """One October PM in the historical export with the given finish date."""
+    df = make_rows(("1", "TP444", "x", "Monthly PM", "MAINT", "Finished", "10/30/2026 20:30"))
+    df[FINISH_COLUMN] = finish
+    return prepare(df, "historical", ASSETS)
+
+def test_finished_on_last_day_of_month_counts():
+    clean, issues = finish_row("10/31/2026 23:30")
+    assert clean.iloc[0]["completed"] == 1
+    assert clean.iloc[0]["finished_at"] == "2026-10-31 23:30"
+    assert issues == []
+
+def test_finished_after_month_end_is_a_miss():
+    clean, _ = finish_row("11/05/2026 08:00")
+    assert clean.iloc[0]["completed"] == 0
+    assert clean.iloc[0]["month"] == "2026-10" # still counted as scheduled in October
+
+def test_missing_finish_date_counts_with_warning():
+    clean, issues = finish_row(None)
+    assert clean.iloc[0]["completed"] == 1
+    assert issues[0].level == "warning"

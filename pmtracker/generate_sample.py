@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pmtracker.importer import REQUIRED_COLUMNS
+from pmtracker.importer import FINISH_COLUMN, REQUIRED_COLUMNS
 
 START = date(2024, 1, 1)
 OUT_DIR = Path("data/sample")
@@ -32,6 +32,22 @@ def month_end(day):
     nxt = date(day.year + (day.month // 12), day.month % 12 + 1, 1)
     return nxt - timedelta(days=1)
 
+def pick_finish(planned, on_time_rate, rng):
+    """Made-up finish time for one PM, or None if it never gets done.
+    
+    On-time PMs finished between Planned Start and month end. In a good month they finish sooner,
+    so progress partway through the month hints at how the month will end.
+    Half of the misses finish late (after month end) and the other half stay open.
+    """
+    due = month_end(planned.date())
+    end = datetime(due.year, due.month, due.day, 23, 59)
+    if rng.random() < on_time_rate:
+        speed = 1 + 60 * max(on_time_rate - 0.85, 0)
+        return planned + (end - planned) * rng.betavariate(1, speed)
+    if rng.random() < 0.5:
+        return end + timedelta(days=rng.uniform(1, 20))
+    return None
+
 def build_rows(assets, today, rng):
     rows = []
     wo_no = 500000
@@ -50,10 +66,8 @@ def build_rows(assets, today, rng):
                     month_rate[key] = rng.uniform(0.90, 0.99)
                 planned = datetime(day.year, day.month, day.day, rng.choice([6, 14, 20]), 30)
                 
-                if key == (today.year, today.month):
-                    finished = day <= today and rng.random() < 0.80
-                else:
-                    finished = day < today and rng.random() < month_rate[key] + cell_shift
+                finish = pick_finish(planned, month_rate[key] + cell_shift, rng)
+                finished = finish is not None and finish.date() < today
                 
                 if finished:
                     status = "Finished"
@@ -68,6 +82,7 @@ def build_rows(assets, today, rng):
                     "Maint Org": "MAINT",
                     "Status": status,
                     "Planned Start": planned.strftime("%m/%d/%Y %H:%M"),
+                    FINISH_COLUMN: finish.strftime("%m/%d/%Y %H:%M") if finished else None,
                 })
                 wo_no += 1
                 day += timedelta(days=interval)
@@ -94,10 +109,11 @@ def main(today=None, seed=42):
     add_problem_rows(active)
     
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(active, columns=REQUIRED_COLUMNS).to_excel(
-        OUT_DIR / "ActiveWorkOrders_sample.xlsx", index=False)
-    pd.DataFrame(historical, columns=REQUIRED_COLUMNS).to_excel(
-        OUT_DIR / "HistoricalWorkOrders_sample.xlsx", index=False)
+    columns = REQUIRED_COLUMNS + [FINISH_COLUMN]
+    pd.DataFrame(active, columns=columns).to_excel(
+       OUT_DIR / "ActiveWorkOrders_sample.xlsx", index=False)
+    pd.DataFrame(historical, columns=columns).to_excel(
+        OUT_DIR / "HistoricalWorkOrders_sample.xlsx", index=False)    
     print(f"Wrote {len(active)} active and {len(historical)} historical rows to {OUT_DIR}")
 
 

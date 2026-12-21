@@ -25,11 +25,12 @@ CREATE TABLE IF NOT EXISTS work_orders (
     month TEXT NOT NULL,
     week INTEGER NOT NULL,
     completed INTEGER NOT NULL,
+    finished_at TEXT,
     import_id INTEGER REFERENCES imports(id)
 );
 """
 COLUMNS = [
-    "wo_no", "object_id", "object_description", "directive", "status", "planned_start", "cell", "frequency", "month", "week", "completed",
+    "wo_no", "object_id", "object_description", "directive", "status", "planned_start", "cell", "frequency", "month", "week", "completed", "finished_at",
 ]
 
 def connect(path="pm_tracker.db"):

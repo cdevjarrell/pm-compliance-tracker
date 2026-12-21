@@ -17,6 +17,7 @@ REQUIRED_COLUMNS = [
     "Planned Start",
 ]
 
+FINISH_COLUMN = "Actual Finish" # Optional
 MAINT_ORG = "MAINT" # HPDC Maintenance. Facilities is "FACILITY" and will be skipped for now.
 FINISHED = "Finished"
 
@@ -43,7 +44,12 @@ def read_export(path):
     missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
     if missing:
         raise ImportValidationError(f"{path.name}: missing columns {missing}")
-    return df[REQUIRED_COLUMNS].copy()
+    keep = REQUIRED_COLUMNS + [c for c in [FINISH_COLUMN] if c in df.columns]
+    return df[keep].copy()
+
+def finished_on_time(planned, finished):
+    """True if a PM was finished by the last day of the month it was planned for."""
+    return(finished.year, finished.month) <= (planned.year, planned.month)
 
 def prepare(df, source, asset_map):
     """Validate and classify one export.
@@ -100,6 +106,14 @@ def prepare(df, source, asset_map):
         if source == "active" and status == "WorkDone":
             issues.append(Issue("warning", wo_no, "Status is WorkDone; move it to Finished in IFS"))
         
+        #7. Finish date. A PM finished after its planned month ended is a miss.
+        completed = source == "historical"
+        finished = pd.to_datetime(row.get(FINISH_COLUMN), errors="coerce") if completed else pd.NaT
+        if pd.notna(finished):
+            completed = finished_on_time(planned, finished)
+        elif completed and FINISH_COLUMN in df.columns:
+            issues.append(Issue("warning", wo_no, "Finished with no valid finish date; counted as on time."))
+        
         records.append(
             {
                 "wo_no": wo_no,
@@ -112,7 +126,8 @@ def prepare(df, source, asset_map):
                 "frequency": frequency,
                 "month": planned.strftime("%Y-%m"),
                 "week": week_number(planned.date()),
-                "completed": 1 if source == "historical" else 0,
+                "completed": int(completed),
+                "finished_at": finished.strftime("%Y-%m-%d %H:%M") if pd.notna(finished) else None,
             }
         )
     return pd.DataFrame(records), issues

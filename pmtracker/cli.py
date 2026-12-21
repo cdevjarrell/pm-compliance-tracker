@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from pmtracker.database import connect, save_work_orders
-from pmtracker.importer import ImportValidationError, prepare, read_export
+from pmtracker.importer import FINISH_COLUMN, ImportValidationError, prepare, read_export
 from pmtracker.report import (
     GOAL,
     cell_compliance,
@@ -41,6 +41,8 @@ def run_import(args):
         except ImportValidationError as err:
             print(f"ERROR: {err}")
             continue
+        if source ==  "historical" and FINISH_COLUMN not in raw.columns:
+            print(f"WARNING: no '{FINISH_COLUMN}' column, so late PMs cannot be caught")
         clean, issues = prepare(raw, source, asset_map)
         save_work_orders(conn, clean, source, Path(path).name, len(issues))
         print(f"{source}: read {len(raw)} rows, saved {len(clean)}, {len(issues)} issues")
